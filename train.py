@@ -1,89 +1,36 @@
-# train.py
-# -------------------------------------------------
-# Training the TCN model
-# Special attention is given to rare attack classes
-# -------------------------------------------------
+def train_tcn(Xt, yt, Xv, yv, cfg: dict, seed: int, device):
+    torch.manual_seed(seed)
+    n_cls = len(CLASSES)
+    model = TCN(n_cls, cfg["tcn_channels"], cfg["tcn_kernel"], cfg["tcn_dropout"]).to(device)
+    if seed == cfg.get("_report_seed", seed):
+        L = Xt.shape[1]
+        flag = "  <-- WARNING: receptive field > sequence length" if model.rf > L else ""
+        print(f"  TCN input [B, {L}, 1]  rf={model.rf}  classes={n_cls}{flag}")
+    opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
 
-import numpy as np
-import torch
-import torch.nn as nn
-from typing import Dict
+    weight = None
+    if cfg["class_weight"] == "balanced":
+        cnt = np.bincount(yt, minlength=n_cls)
+        w = len(yt) / (n_cls * np.maximum(cnt, 1))
+        weight = torch.tensor(w, dtype=torch.float32, device=device)
+    loss_fn = nn.CrossEntropyLoss(weight=weight)
 
-
-def calculate_class_weights(labels: np.ndarray) -> torch.Tensor:
-    """
-    Give higher importance to rare attacks.
-    
-    Attacks that appear less frequently in the data 
-    receive larger weights. This forces the model to 
-    pay more attention to minority classes instead of 
-    ignoring them.
-    """
-    class_ids, counts = np.unique(labels, return_counts=True)
-    total = len(labels)
-    n_classes = len(class_ids)
-
-    # Basic inverse frequency weighting
-    weights = total / (n_classes * counts)
-
-    # Prevent extremely large weights
-    weights = np.clip(weights, 0.5, 10.0)
-
-    # Create a weight tensor in the correct class order
-    weight_list = [0.0] * n_classes
-    for cls, w in zip(class_ids, weights):
-        weight_list[int(cls)] = w
-
-    return torch.tensor(weight_list, dtype=torch.float32)
-
-
-def train_model(
-    model: nn.Module,
-    train_loader,
-    val_loader,
-    labels_for_weights: np.ndarray,
-    epochs: int = 30,
-    lr: float = 0.001,
-    device: str = "cpu"
-) -> Dict:
-    """
-    Train the model using weighted loss for rare attacks.
-    """
-    model.to(device)
-
-    # Calculate weights for rare classes
-    class_weights = calculate_class_weights(labels_for_weights)
-    class_weights = class_weights.to(device)
-
-    # Loss function with class weights
-    loss_function = nn.CrossEntropyLoss(weight=class_weights)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
-
-    best_val_score = 0.0
-    best_weights = None
-
-    for epoch in range(1, epochs + 1):
+    loader = DataLoader(TensorDataset(torch.as_tensor(Xt), torch.as_tensor(yt, dtype=torch.long)),
+                        batch_size=cfg["batch_size"], shuffle=True)
+    best_f1, best_state = -1.0, None
+    for ep in range(cfg["epochs"]):
         model.train()
-        total_loss = 0.0
-
-        for X_batch, y_batch in train_loader:
-            X_batch = X_batch.to(device)
-            y_batch = y_batch.to(device)
-
-            optimizer.zero_grad()
-
-            predictions = model(X_batch)
-            loss = loss_function(predictions, y_batch)
-
+        for xb, yb in loader:
+            xb, yb = xb.to(device), yb.to(device)
+            opt.zero_grad()
+            loss = loss_fn(model(xb), yb)
             loss.backward()
-            optimizer.step()
-
-            total_loss += loss.item()
-
-        # Here we would evaluate on validation set
-        # and keep the best model
-
-    return {
-        "best_val_score": best_val_score,
-        "model_state": best_weights
-    }
+            opt.step()
+        val_pred = predict(model, Xv, device)
+        val_f1 = f1_score(yv, val_pred, average="macro", zero_division=0)
+        print(f"    epoch {ep + 1}/{cfg['epochs']}  val macro-F1={val_f1 * 100:.2f}")
+        if val_f1 > best_f1:
+            best_f1 = val_f1
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    model.load_state_dict(best_state)
+    return model
