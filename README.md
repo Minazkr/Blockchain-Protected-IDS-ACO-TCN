@@ -39,7 +39,8 @@ The Raspberry Pi Zero W evaluation used pre-extracted flow features. The release
 
 ## Reproducibility status
 
-The source tree reviewed at `ab84e388` does not include trained checkpoints, per-run selected feature indices, result files or a frozen environment snapshot. The public `model.py` treats features as sequence positions and averages over that axis. The paper describes record windows and classification at the last time step. Verify the training implementation and checkpoint against Figure 4 and Table 12 before using this revision to reproduce the reported metrics.
+"""Run IG-ACO feature selection and TCN classification."""
+
 
 ## Citation
 
