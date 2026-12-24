@@ -44,8 +44,3 @@ After verification, supply an ordered CSV stream with a header containing all re
 ./ids_pi < flows.csv > predictions.csv
 ```
 
-## Known issues in revision `ab84e388`
-
-- `ids_pi.cpp` calls `peakRssKb()` but defines `peakRssKiB()`. Use the defined function name at the call site.
-- The exporter applies ReLU after the second convolution before residual addition; the C++ implementation does not. Align both with the trained model before relying on the reference check.
-- The exporter's float formatter can emit invalid C++ literals such as `0f`. Use a floating-point format with a decimal point or exponent before appending `f`.
