@@ -1,4 +1,5 @@
-"""Run IG-ACO and a record-window TCN. See MAIN_GUIDE.md for input formats."""
+"""Run IG-ACO feature selection and TCN classification."""
+
 
 import argparse
 import json
