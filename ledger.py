@@ -1,17 +1,10 @@
 #!/usr/init/env python3
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 
-"""
-@file ledger.py
-@brief Permissioned, Single-Validator, Hash-Chained Ledger for Edge Nodes.
-@details Implements a lightweight blockchain ledger for edge-fog architectures:
-         - Edge nodes maintain a circular FIFO pending queue and the last block hash.
-         - Blocks are dynamically sealed and signed (ECDSA secp256r1 over SHA-256) 
-           when a batch is full or upon encountering critical alerts.
-         - Full chain verification and history are maintained on the fog/cloud tier.
+"""Hash-chained alert ledger for edge nodes.
 
-Requirements:
-    pip install cryptography
+Alerts are grouped into signed blocks and queued for
+verification at the fog gateway.
 """
 
 import hashlib
